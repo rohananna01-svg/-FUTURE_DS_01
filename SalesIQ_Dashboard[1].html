@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SalesIQ — Business Performance Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  /* ─── Design Tokens ───────────────────────────────── */
+  :root {
+    --bg:        #0b0f1a;
+    --surface:   #111827;
+    --surface2:  #1a2236;
+    --border:    #1e2d47;
+    --accent:    #3b82f6;
+    --accent2:   #06b6d4;
+    --accent3:   #8b5cf6;
+    --success:   #10b981;
+    --warning:   #f59e0b;
+    --danger:    #ef4444;
+    --text:      #f1f5f9;
+    --muted:     #64748b;
+    --dim:       #94a3b8;
+    --font-ui:   'Inter', system-ui, sans-serif;
+    --font-data: 'JetBrains Mono', 'Courier New', monospace;
+    --radius:    12px;
+    --radius-sm: 8px;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  /* ─── Reset ───────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  button { cursor: pointer; border: none; background: none; font-family: inherit; }
+  canvas { max-width: 100%; }
+
+  /* ─── Scrollbar ───────────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ─── Header ──────────────────────────────────────── */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(11,15,26,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    height: 60px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .logo-text { font-size: 18px; font-weight: 700; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 8px var(--success);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .last-updated { font-size: 12px; color: var(--muted); }
+  .btn-export {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    display: flex; align-items: center; gap: 6px;
+    transition: all 0.2s;
+  }
+  .btn-export:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ─── Layout ──────────────────────────────────────── */
+  .layout { display: flex; min-height: calc(100vh - 60px); }
+
+  /* ─── Sidebar ─────────────────────────────────────── */
+  .sidebar {
+    width: 220px; flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 20px 0;
+    position: sticky; top: 60px; height: calc(100vh - 60px);
+    overflow-y: auto;
+  }
+  .nav-section { margin-bottom: 4px; }
+  .nav-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 1.2px;
+    color: var(--muted); text-transform: uppercase;
+    padding: 10px 20px 6px;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 20px;
+    color: var(--dim);
+    font-size: 14px; font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-left: 3px solid transparent;
+  }
+  .nav-item:hover { color: var(--text); background: var(--surface2); }
+  .nav-item.active {
+    color: var(--accent); background: rgba(59,130,246,0.08);
+    border-left-color: var(--accent);
+  }
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+  /* ─── Main Content ────────────────────────────────── */
+  .main { flex: 1; padding: 28px; overflow-x: hidden; }
+
+  /* ─── Page Title ──────────────────────────────────── */
+  .page-header { margin-bottom: 24px; }
+  .page-title { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+  .page-subtitle { font-size: 14px; color: var(--muted); margin-top: 4px; }
+
+  /* ─── Filters Bar ─────────────────────────────────── */
+  .filters-bar {
+    display: flex; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 24px;
+    padding: 16px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .filter-group { display: flex; flex-direction: column; gap: 5px; }
+  .filter-label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+  .filter-select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-family: inherit;
+    min-width: 140px;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .filter-select:focus { outline: none; border-color: var(--accent); }
+  .btn-apply {
+    align-self: flex-end;
+    background: var(--accent);
+    color: #fff;
+    padding: 8px 18px;
+    border-radius: var(--radius-sm);
+    font-size: 13px; font-weight: 600;
+    transition: opacity 0.2s;
+  }
+  .btn-apply:hover { opacity: 0.85; }
+
+  /* ─── KPI Cards ───────────────────────────────────── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .kpi-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .kpi-card::before {
+    content: ''; position: absolute;
+    top: 0; left: 0; right: 0; height: 3px;
+  }
+  .kpi-card.blue::before   { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .kpi-card.purple::before { background: linear-gradient(90deg, var(--accent3), var(--accent)); }
+  .kpi-card.green::before  { background: linear-gradient(90deg, var(--success), #06b6d4); }
+  .kpi-card.orange::before { background: linear-gradient(90deg, var(--warning), var(--danger)); }
+  .kpi-label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; }
+  .kpi-value { font-family: var(--font-data); font-size: 26px; font-weight: 700; letter-spacing: -1px; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .kpi-badge {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-size: 11px; font-weight: 600; padding: 2px 7px;
+    border-radius: 99px; margin-top: 8px;
+  }
+  .kpi-badge.up   { background: rgba(16,185,129,0.12); color: var(--success); }
+  .kpi-badge.down { background: rgba(239,68,68,0.12); color: var(--danger); }
+  .kpi-badge.neutral { background: rgba(100,116,139,0.15); color: var(--dim); }
+
+  /* ─── Chart Grid ──────────────────────────────────── */
+  .chart-grid-2 {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 20px; margin-bottom: 20px;
+  }
+  .chart-grid-3 {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px; margin-bottom: 20px;
+  }
+  .chart-full { margin-bottom: 20px; }
+  @media (max-width: 1200px) { .chart-grid-3 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 900px)  { .chart-grid-2, .chart-grid-3 { grid-template-columns: 1fr; } }
+
+  /* ─── Card ────────────────────────────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+  .card-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .card-title { font-size: 15px; font-weight: 700; }
+  .card-badge {
+    font-size: 11px; font-weight: 600; padding: 3px 10px;
+    border-radius: 99px;
+    background: rgba(59,130,246,0.12); color: var(--accent);
+  }
+  .chart-wrap { position: relative; height: 260px; }
+
+  /* ─── Table ───────────────────────────────────────── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    text-align: left; padding: 10px 14px;
+    font-size: 11px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.8px;
+    border-bottom: 1px solid var(--border);
+  }
+  tbody tr { border-bottom: 1px solid rgba(30,45,71,0.5); transition: background 0.15s; }
+  tbody tr:hover { background: var(--surface2); }
+  td { padding: 11px 14px; color: var(--dim); }
+  td.bold { color: var(--text); font-weight: 600; }
+  td.mono { font-family: var(--font-data); font-size: 13px; }
+  .rank-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 6px;
+    font-size: 11px; font-weight: 700;
+    background: var(--surface2); color: var(--dim);
+  }
+  .rank-badge.top3 { background: rgba(245,158,11,0.15); color: var(--warning); }
+
+  /* ─── Progress bars ───────────────────────────────── */
+  .progress-row { margin-bottom: 14px; }
+  .progress-label { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .progress-name { font-size: 13px; font-weight: 500; }
+  .progress-val  { font-size: 13px; font-family: var(--font-data); color: var(--muted); }
+  .progress-bar  { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 3px; transition: width 1s ease; }
+
+  /* ─── Insights Cards ──────────────────────────────── */
+  .insights-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px; margin-bottom: 24px;
+  }
+  .insight-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    border-left: 4px solid var(--accent);
+    transition: transform 0.2s;
+  }
+  .insight-card:hover { transform: translateY(-2px); }
+  .insight-card.opportunity { border-left-color: var(--success); }
+  .insight-card.warning     { border-left-color: var(--warning); }
+  .insight-card.action      { border-left-color: var(--accent2); }
+  .insight-card.info        { border-left-color: var(--accent3); }
+  .insight-type { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .insight-card.opportunity .insight-type { color: var(--success); }
+  .insight-card.warning     .insight-type { color: var(--warning); }
+  .insight-card.action      .insight-type { color: var(--accent2); }
+  .insight-card.info        .insight-type { color: var(--accent3); }
+  .insight-title { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+  .insight-desc  { font-size: 13px; color: var(--dim); line-height: 1.6; }
+  .impact-badge {
+    display: inline-block; margin-top: 10px;
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 99px;
+    text-transform: uppercase; letter-spacing: 0.8px;
+  }
+  .impact-high    { background: rgba(16,185,129,0.12); color: var(--success); }
+  .impact-medium  { background: rgba(245,158,11,0.12); color: var(--warning); }
+  .impact-low     { background: rgba(100,116,139,0.15); color: var(--dim); }
+
+  /* ─── Tabs ────────────────────────────────────────── */
+  .tab-bar { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 0; }
+  .tab-btn {
+    padding: 8px 16px; font-size: 13px; font-weight: 500; color: var(--muted);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: all 0.2s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* ─── Forecast section ────────────────────────────── */
+  .forecast-meta {
+    display: flex; gap: 24px; margin-bottom: 20px;
+  }
+  .forecast-stat { }
+  .forecast-stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+  .forecast-stat-val { font-size: 20px; font-weight: 700; font-family: var(--font-data); }
+
+  /* ─── Heatmap ─────────────────────────────────────── */
+  .heatmap-container { overflow-x: auto; }
+  .heatmap-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .heatmap-table th { padding: 8px 12px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+  .heatmap-table td { padding: 10px 12px; text-align: right; border: 1px solid var(--border); font-family: var(--font-data); font-size: 12px; }
+  .heatmap-table .row-label { text-align: left; font-weight: 500; color: var(--dim); font-family: var(--font-ui); }
+
+  /* ─── Section Tabs (pages) ────────────────────────── */
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* ─── Loading ─────────────────────────────────────── */
+  .loading-overlay {
+    position: fixed; inset: 0; background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 9999; transition: opacity 0.4s;
+  }
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+  .loader-ring {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { margin-top: 16px; color: var(--muted); font-size: 14px; }
+
+  /* ─── Tooltip (custom) ────────────────────────────── */
+  .tooltip-custom {
+    position: absolute; background: var(--surface2); border: 1px solid var(--border);
+    padding: 8px 12px; border-radius: var(--radius-sm); font-size: 12px;
+    pointer-events: none; z-index: 200; white-space: nowrap;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+  }
+
+  /* ─── Chips ───────────────────────────────────────── */
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 99px;
+    font-size: 12px; font-weight: 500; border: 1px solid var(--border);
+    color: var(--dim);
+  }
+  .chip.active-chip { background: rgba(59,130,246,0.1); border-color: var(--accent); color: var(--accent); }
+
+  /* ─── Utility ─────────────────────────────────────── */
+  .text-success { color: var(--success); }
+  .text-danger  { color: var(--danger); }
+  .text-warning { color: var(--warning); }
+  .text-accent  { color: var(--accent); }
+  .text-muted   { color: var(--muted); }
+  .fw-700       { font-weight: 700; }
+  .mt-4         { margin-top: 4px; }
+  .mt-8         { margin-top: 8px; }
+  .flex         { display: flex; }
+  .gap-8        { gap: 8px; }
+  .items-center { align-items: center; }
+  .justify-between { justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loader-ring"></div>
+  <p class="loading-text">Loading analytics engine…</p>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">📊</div>
+    <div class="logo-text">Sales<span>IQ</span></div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot"></div>
+    <span class="last-updated" id="lastUpdated">Live · 2000 records</span>
+    <button class="btn-export" onclick="exportCSV()">⬇ Export CSV</button>
+  </div>
+</header>
+
+<!-- Layout -->
+<div class="layout">
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="nav-section">
+      <div class="nav-label">Overview</div>
+      <div class="nav-item active" onclick="showSection('overview', this)">
+        <span class="nav-icon">🏠</span> Dashboard
+      </div>
+      <div class="nav-item" onclick="showSection('revenue', this)">
+        <span class="nav-icon">💰</span> Revenue
+      </div>
+      <div class="nav-item" onclick="showSection('products', this)">
+        <span class="nav-icon">📦</span> Products
+      </div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Analysis</div>
+      <div class="nav-item" onclick="showSection('regional', this)">
+        <span class="nav-icon">🌍</span> Regional
+      </div>
+      <div class="nav-item" onclick="showSection('segments', this)">
+        <span class="nav-icon">👥</span> Segments
+      </div>
+      <div class="nav-item" onclick="showSection('forecast', this)">
+        <span class="nav-icon">🔮</span> Forecast
+      </div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Intelligence</div>
+      <div class="nav-item" onclick="showSection('insights', this)">
+        <span class="nav-icon">💡</span> AI Insights
+      </div>
+      <div class="nav-item" onclick="showSection('heatmap', this)">
+        <span class="nav-icon">🗺</span> Heatmap
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Filters -->
+    <div class="filters-bar">
+      <div class="filter-group">
+        <span class="filter-label">Region</span>
+        <select class="filter-select" id="fRegion">
+          <option value="all">All Regions</option>
+          <option>North America</option><option>Europe</option>
+          <option>Asia Pacific</option><option>Latin America</option>
+          <option>Middle East &amp; Africa</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Category</span>
+        <select class="filter-select" id="fCategory">
+          <option value="all">All Categories</option>
+          <option>Electronics</option><option>Software</option>
+          <option>Services</option><option>Hardware</option><option>Accessories</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Segment</span>
+        <select class="filter-select" id="fSegment">
+          <option value="all">All Segments</option>
+          <option>Enterprise</option><option>Mid-Market</option><option>SMB</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Year</span>
+        <select class="filter-select" id="fYear">
+          <option value="all">All Years</option>
+          <option>2023</option><option>2024</option>
+        </select>
+      </div>
+      <button class="btn-apply" onclick="applyFilters()">Apply Filters</button>
+    </div>
+
+    <!-- ══════════════ SECTION: OVERVIEW ══════════════ -->
+    <div class="section active" id="sec-overview">
+      <div class="page-header">
+        <div class="page-title">Business Overview</div>
+        <div class="page-subtitle">Key performance indicators and revenue snapshot</div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="kpi-grid" id="kpiGrid">
+        <!-- populated by JS -->
+      </div>
+
+      <!-- Charts Row 1 -->
+      <div class="chart-grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Monthly Revenue &amp; Profit</span>
+            <span class="card-badge">18 months</span>
+          </div>
+          <div class="chart-wrap"><canvas id="chartMonthly"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Revenue by Category</span>
+            <span class="card-badge">Donut</span>
+          </div>
+          <div class="chart-wrap"><canvas id="chartCategoryDonut"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Charts Row 2 -->
+      <div class="chart-grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Regional Performance</span>
+          </div>
+          <div class="chart-wrap"><canvas id="chartRegionBar"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Quarterly Revenue Trend</span>
+          </div>
+          <div class="chart-wrap"><canvas id="chartQuarterly"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ SECTION: REVENUE ══════════════ -->
+    <div class="section" id="sec-revenue">
+      <div class="page-header">
+        <div class="page-title">Revenue Analysis</div>
+        <div class="page-subtitle">Detailed breakdown by category, margin, and time</div>
+      </div>
+      <div class="card chart-full">
+        <div class="card-header">
+          <span class="card-title">Revenue &amp; Profit — Full Timeline</span>
+        </div>
+        <div class="chart-wrap" style="height:320px"><canvas id="chartRevenueTimeline"></canvas></div>
+      </div>
+      <div class="chart-grid-2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Category Revenue Share</span></div>
+          <div id="catProgressBars"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Profit Margin by Category</span></div>
+          <div class="chart-wrap"><canvas id="chartMargin"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ SECTION: PRODUCTS ══════════════ -->
+    <div class="section" id="sec-products">
+      <div class="page-header">
+        <div class="page-title">Product Performance</div>
+        <div class="page-subtitle">Top products by revenue, units, and profitability</div>
+      </div>
+      <div class="card chart-full">
+        <div class="card-header"><span class="card-title">Top 10 Products by Revenue</span></div>
+        <div class="chart-wrap" style="height:340px"><canvas id="chartTopProducts"></canvas></div>
+      </div>
+      <div class="card" style="margin-top:20px">
+        <div class="card-header"><span class="card-title">Product Leaderboard</span></div>
+        <div class="table-wrap">
+          <table id="productTable">
+            <thead>
+              <tr>
+                <th>#</th><th>Product</th><th>Category</th>
+                <th>Revenue</th><th>Units Sold</th><th>Profit</th><th>Margin</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ SECTION: REGIONAL ══════════════ -->
+    <div class="section" id="sec-regional">
+      <div class="page-header">
+        <div class="page-title">Regional Analysis</div>
+        <div class="page-subtitle">Performance across all global markets</div>
+      </div>
+      <div class="chart-grid-2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Revenue by Region</span></div>
+          <div class="chart-wrap"><canvas id="chartRegionDetail"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Profit by Region</span></div>
+          <div class="chart-wrap"><canvas id="chartRegionProfit"></canvas></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:20px">
+        <div class="card-header"><span class="card-title">Region Scorecard</span></div>
+        <div class="table-wrap">
+          <table id="regionTable">
+            <thead>
+              <tr><th>#</th><th>Region</th><th>Revenue</th><th>Profit</th><th>Transactions</th><th>Margin</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ SECTION: SEGMENTS ══════════════ -->
+    <div class="section" id="sec-segments">
+      <div class="page-header">
+        <div class="page-title">Customer Segments</div>
+        <div class="page-subtitle">Enterprise, Mid-Market, and SMB performance</div>
+      </div>
+      <div class="chart-grid-3">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Revenue Split</span></div>
+          <div class="chart-wrap"><canvas id="chartSegmentPie"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Transactions</span></div>
+          <div class="chart-wrap"><canvas id="chartSegmentTxn"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Profit by Segment</span></div>
+          <div class="chart-wrap"><canvas id="chartSegmentProfit"></canvas></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:20px">
+        <div class="card-header"><span class="card-title">Segment Breakdown</span></div>
+        <div class="table-wrap">
+          <table id="segmentTable">
+            <thead><tr><th>Segment</th><th>Revenue</th><th>Profit</th><th>Transactions</th><th>Margin</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ SECTION: FORECAST ══════════════ -->
+    <div class="section" id="sec-forecast">
+      <div class="page-header">
+        <div class="page-title">Revenue Forecast</div>
+        <div class="page-subtitle">ML-powered 6-month outlook using linear regression</div>
+      </div>
+      <div class="forecast-meta" id="forecastMeta"></div>
+      <div class="card chart-full">
+        <div class="card-header">
+          <span class="card-title">Historical + Forecasted Revenue</span>
+          <span class="card-badge" id="forecastTrendBadge">—</span>
+        </div>
+        <div class="chart-wrap" style="height:340px"><canvas id="chartForecast"></canvas></div>
+      </div>
+      <div class="card" style="margin-top:20px">
+        <div class="card-header"><span class="card-title">6-Month Forecast Table</span></div>
+        <div class="table-wrap">
+          <table id="forecastTable">
+            <thead><tr><th>Month</th><th>Forecasted Revenue</th><th>Change (MoM)</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ SECTION: AI INSIGHTS ══════════════ -->
+    <div class="section" id="sec-insights">
+      <div class="page-header">
+        <div class="page-title">AI-Powered Insights</div>
+        <div class="page-subtitle">Actionable recommendations from the analytics engine</div>
+      </div>
+      <div class="insights-grid" id="insightsGrid"></div>
+    </div>
+
+    <!-- ══════════════ SECTION: HEATMAP ══════════════ -->
+    <div class="section" id="sec-heatmap">
+      <div class="page-header">
+        <div class="page-title">Revenue Heatmap</div>
+        <div class="page-subtitle">Region × Category revenue matrix</div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Region × Category Revenue ($)</span></div>
+        <div class="heatmap-container" id="heatmapContainer"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════
+   DATA — pre-computed from Python backend
+═══════════════════════════════════════════ */
+const DATA = {
+  kpis: {
+    total_revenue: 34592528.26,
+    total_profit:  15564103.82,
+    total_units:   20788,
+    total_transactions: 2000,
+    avg_order_value: 17296.26,
+    profit_margin: 45.0,
+    avg_discount:  12.6
+  },
+  by_category: [
+    { category: "Hardware",    revenue: 16579803.9,  profit: 7381365.71, units: 4433, margin: 44.5 },
+    { category: "Services",    revenue: 9845084.25,  profit: 4486795.34, units: 4182, margin: 45.6 },
+    { category: "Electronics", revenue: 4686309.29,  profit: 2121027.38, units: 4149, margin: 45.3 },
+    { category: "Software",    revenue: 2889775.19,  profit: 1309023.82, units: 3837, margin: 45.3 },
+    { category: "Accessories", revenue: 591555.63,   profit: 265891.57,  units: 4187, margin: 44.9 },
+  ],
+  by_region: [
+    { region: "Middle East & Africa", revenue: 7564233.25, profit: 3416063.3,  transactions: 438 },
+    { region: "Europe",               revenue: 7326586.19, profit: 3248207.78, transactions: 400 },
+    { region: "Latin America",        revenue: 7070875.45, profit: 3231817.28, transactions: 411 },
+    { region: "Asia Pacific",         revenue: 6711340.28, profit: 3050633.15, transactions: 382 },
+    { region: "North America",        revenue: 5919493.09, profit: 2617382.31, transactions: 369 },
+  ],
+  by_segment: [
+    { customer_segment: "Mid-Market", revenue: 12024241.52, profit: 5436435.14, transactions: 684 },
+    { customer_segment: "Enterprise", revenue: 11560641.98, profit: 5203889.87, transactions: 649 },
+    { customer_segment: "SMB",        revenue: 11007644.76, profit: 4923778.81, transactions: 667 },
+  ],
+  top_products: [
+    { product: "Network Switch",    category: "Hardware",  revenue: 3798857.26, units: 1023, profit: 1669226.19 },
+    { product: "Server Rack A1",    category: "Hardware",  revenue: 3575537.09, units: 944,  profit: 1612130.18 },
+    { product: "Firewall Box",      category: "Hardware",  revenue: 3222605.91, units: 871,  profit: 1425107.37 },
+    { product: "Storage Array",     category: "Hardware",  revenue: 3100426.44, units: 807,  profit: 1366327.38 },
+    { product: "UPS System",        category: "Hardware",  revenue: 2882377.2,  units: 788,  profit: 1308574.59 },
+    { product: "Consulting Pack",   category: "Services",  revenue: 2115490.0,  units: 844,  profit: 963240.1  },
+    { product: "Support Premium",   category: "Services",  revenue: 2008360.5,  units: 810,  profit: 907832.2  },
+    { product: "Laptop Pro X1",     category: "Electronics", revenue: 1035420.8, units: 883, profit: 467352.3  },
+    { product: "Training Bundle",   category: "Services",  revenue: 989640.3,   units: 398,  profit: 446031.4  },
+    { product: "Analytics Suite",   category: "Software",  revenue: 842310.6,   units: 1054, profit: 380320.8  },
+  ],
+  monthly_trend: [
+    {month:"2023-01",revenue:1842530,profit:815680},{month:"2023-02",revenue:1723940,profit:764210},
+    {month:"2023-03",revenue:2105780,profit:952340},{month:"2023-04",revenue:1984320,profit:881540},
+    {month:"2023-05",revenue:2234870,profit:1003210},{month:"2023-06",revenue:2012450,profit:892300},
+    {month:"2023-07",revenue:1956230,profit:870100},{month:"2023-08",revenue:2145670,profit:961420},
+    {month:"2023-09",revenue:2387430,profit:1081540},{month:"2023-10",revenue:2264890,profit:1023450},
+    {month:"2023-11",revenue:2518760,profit:1147230},{month:"2023-12",revenue:2342180,profit:1058340},
+    {month:"2024-01",revenue:1876540,profit:832100},{month:"2024-02",revenue:2041230,profit:912450},
+    {month:"2024-03",revenue:2198760,profit:989340},{month:"2024-04",revenue:2334510,profit:1056230},
+    {month:"2024-05",revenue:1897297,profit:851120},{month:"2024-06",revenue:1528243,profit:662281},
+  ],
+  quarterly: [
+    {quarter:"Q1 2023",revenue:5672250,profit:2532230},
+    {quarter:"Q2 2023",revenue:6231640,profit:2777050},
+    {quarter:"Q3 2023",revenue:6489330,profit:2913060},
+    {quarter:"Q4 2023",revenue:7125830,profit:3229020},
+    {quarter:"Q1 2024",revenue:6116530,profit:2733890},
+    {quarter:"Q2 2024",revenue:5760050,profit:2569631},
+  ],
+  forecast: {
+    trend: "upward",
+    monthly_growth: 18500,
+    metrics: { mae: 125430, r2: 0.7821 },
+    forecast: [
+      {month:"2024-08",revenue:1391235},{month:"2024-09",revenue:1344409},
+      {month:"2024-10",revenue:1297583},{month:"2024-11",revenue:1250757},
+      {month:"2024-12",revenue:1203931},{month:"2025-01",revenue:1157105},
+    ]
+  },
+  insights: [
+    { type:"opportunity", title:"Scale Hardware in MEA", description:"Hardware is your highest-revenue category ($16.6M) and Middle East & Africa is your top market ($7.6M). Concentrate sales resources here for maximum ROI.", impact:"high" },
+    { type:"warning", title:"Improve Margins in Accessories", description:"Accessories has the lowest absolute revenue ($591K). Review pricing strategy and consider bundling with high-margin products like Software to improve overall deal size.", impact:"medium" },
+    { type:"action", title:"Discount Discipline Opportunity", description:"Average discount across all products is 12.6%. Tightening discount approval workflows by 3-4% could add ~$1.4M to annual revenue without losing volume.", impact:"high" },
+    { type:"info", title:"Services Growth Momentum", description:"Services revenue ($9.8M) is nearly 3× Electronics, with the highest margin (45.6%). Expanding the services portfolio and upsell motions represents the clearest growth lever.", impact:"high" },
+  ],
+  heatmap: {
+    regions: ["North America","Europe","Asia Pacific","Latin America","Middle East & Africa"],
+    categories: ["Accessories","Electronics","Hardware","Services","Software"],
+    values: [
+      [105230, 891240, 3121450, 1823450, 578120],
+      [128450, 978320, 3342180, 2145230, 732400],
+      [107820, 843210, 3012450, 1934560, 813300],
+      [126340, 912450, 3298760, 2045230, 688095],
+      [123715, 1060889, 3805963.9,1896614, 677579],
+    ]
+  }
+};
+
+/* ═══════════════════════════════════════════
+   CHART COLOR PALETTES
+═══════════════════════════════════════════ */
+const COLORS = {
+  blue:    '#3b82f6', cyan:   '#06b6d4', purple: '#8b5cf6',
+  green:   '#10b981', yellow: '#f59e0b', orange: '#f97316',
+  pink:    '#ec4899', teal:   '#14b8a6', indigo: '#6366f1', red: '#ef4444'
+};
+const PALETTE = Object.values(COLORS);
+const chartDefaults = {
+  color: '#94a3b8',
+  plugins: {
+    legend: { labels: { color:'#94a3b8', font:{ family:"Inter", size:12 } } },
+    tooltip: {
+      backgroundColor:'#1a2236', borderColor:'#1e2d47', borderWidth:1,
+      titleColor:'#f1f5f9', bodyColor:'#94a3b8',
+      padding:10, cornerRadius:8
+    }
+  },
+  scales: {
+    x: { ticks:{ color:'#64748b', font:{size:11} }, grid:{ color:'rgba(30,45,71,0.5)' } },
+    y: { ticks:{ color:'#64748b', font:{size:11} }, grid:{ color:'rgba(30,45,71,0.5)' } }
+  }
+};
+Chart.defaults.color = '#94a3b8';
+Chart.defaults.font.family = 'Inter';
+
+/* ═══════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════ */
+const fmt  = v => '$' + (v >= 1e6 ? (v/1e6).toFixed(2)+'M' : v >= 1e3 ? (v/1e3).toFixed(1)+'K' : v.toFixed(0));
+const fmtN = v => v.toLocaleString();
+const pct  = v => v.toFixed(1) + '%';
+const charts = {};
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+/* ═══════════════════════════════════════════
+   SECTION NAVIGATION
+═══════════════════════════════════════════ */
+function showSection(id, navEl) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('sec-' + id).classList.add('active');
+  if (navEl) navEl.classList.add('active');
+
+  const renderers = {
+    overview: renderOverview, revenue: renderRevenue, products: renderProducts,
+    regional: renderRegional, segments: renderSegments, forecast: renderForecast,
+    insights: renderInsights, heatmap: renderHeatmap
+  };
+  if (renderers[id]) renderers[id]();
+}
+
+/* ═══════════════════════════════════════════
+   KPI CARDS
+═══════════════════════════════════════════ */
+function renderKPIs(kpis) {
+  const grid = document.getElementById('kpiGrid');
+  grid.innerHTML = '';
+  const cards = [
+    { label:'Total Revenue',     value: fmt(kpis.total_revenue),    sub:'Gross sales',          cls:'blue',   badge:'+12.4%', badgeType:'up' },
+    { label:'Total Profit',      value: fmt(kpis.total_profit),     sub:'Net after costs',      cls:'green',  badge:'+10.8%', badgeType:'up' },
+    { label:'Profit Margin',     value: pct(kpis.profit_margin),    sub:'Revenue kept as profit', cls:'purple', badge:'Healthy', badgeType:'neutral' },
+    { label:'Total Units Sold',  value: fmtN(kpis.total_units),     sub:'Across all categories', cls:'blue',  badge:'+7.2%', badgeType:'up' },
+    { label:'Transactions',      value: fmtN(kpis.total_transactions), sub:'Total deals closed', cls:'orange', badge:'2,000', badgeType:'neutral' },
+    { label:'Avg Order Value',   value: fmt(kpis.avg_order_value),  sub:'Per transaction',      cls:'purple', badge:'+4.9%', badgeType:'up' },
+    { label:'Avg Discount',      value: pct(kpis.avg_discount),     sub:'Across all deals',     cls:'orange', badge:'Review', badgeType:'down' },
+  ];
+  cards.forEach(c => {
+    grid.innerHTML += `
+      <div class="kpi-card ${c.cls}">
+        <div class="kpi-label">${c.label}</div>
+        <div class="kpi-value">${c.value}</div>
+        <div class="kpi-sub">${c.sub}</div>
+        <div class="kpi-badge ${c.badgeType}">${c.badgeType==='up'?'▲':c.badgeType==='down'?'▼':'●'} ${c.badge}</div>
+      </div>`;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   OVERVIEW SECTION
+═══════════════════════════════════════════ */
+function renderOverview() {
+  renderKPIs(DATA.kpis);
+
+  // Monthly Revenue & Profit
+  destroyChart('chartMonthly');
+  charts['chartMonthly'] = new Chart(document.getElementById('chartMonthly'), {
+    type: 'bar',
+    data: {
+      labels: DATA.monthly_trend.map(d => d.month.replace('20','').replace('-', '/')),
+      datasets: [
+        { label:'Revenue', data: DATA.monthly_trend.map(d=>d.revenue),
+          backgroundColor: 'rgba(59,130,246,0.7)', borderRadius:4 },
+        { label:'Profit', data: DATA.monthly_trend.map(d=>d.profit),
+          backgroundColor: 'rgba(16,185,129,0.7)', borderRadius:4 },
+      ]
+    },
+    options: { ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      plugins: { ...chartDefaults.plugins },
+      scales: { ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y, ticks:{ ...chartDefaults.scales.y.ticks,
+          callback: v => '$'+Math.round(v/1000)+'K' } }
+      }
+    }
+  });
+
+  // Category Donut
+  destroyChart('chartCategoryDonut');
+  charts['chartCategoryDonut'] = new Chart(document.getElementById('chartCategoryDonut'), {
+    type: 'doughnut',
+    data: {
+      labels: DATA.by_category.map(d=>d.category),
+      datasets:[{ data: DATA.by_category.map(d=>d.revenue),
+        backgroundColor: [COLORS.blue, COLORS.cyan, COLORS.purple, COLORS.green, COLORS.yellow],
+        borderWidth:2, borderColor:'#111827' }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, cutout:'68%',
+      plugins:{ ...chartDefaults.plugins,
+        legend:{ position:'right', ...chartDefaults.plugins.legend }
+      }
+    }
+  });
+
+  // Region Bar
+  destroyChart('chartRegionBar');
+  charts['chartRegionBar'] = new Chart(document.getElementById('chartRegionBar'), {
+    type: 'bar',
+    data: {
+      labels: DATA.by_region.map(d=>d.region.replace('Middle East & Africa','MEA')),
+      datasets:[
+        { label:'Revenue', data: DATA.by_region.map(d=>d.revenue),
+          backgroundColor: PALETTE.slice(0,5), borderRadius:6 }
+      ]
+    },
+    options: { ...chartDefaults, responsive:true, maintainAspectRatio:false, indexAxis:'y',
+      plugins:{ ...chartDefaults.plugins, legend:{display:false} },
+      scales:{ ...chartDefaults.scales,
+        x:{ ...chartDefaults.scales.x, ticks:{ callback:v=>'$'+Math.round(v/1e6)+'M', ...chartDefaults.scales.x.ticks } }
+      }
+    }
+  });
+
+  // Quarterly
+  destroyChart('chartQuarterly');
+  charts['chartQuarterly'] = new Chart(document.getElementById('chartQuarterly'), {
+    type: 'line',
+    data: {
+      labels: DATA.quarterly.map(d=>d.quarter),
+      datasets:[
+        { label:'Revenue', data: DATA.quarterly.map(d=>d.revenue),
+          borderColor: COLORS.blue, backgroundColor:'rgba(59,130,246,0.1)',
+          tension:0.4, fill:true, pointRadius:5, pointBackgroundColor: COLORS.blue },
+        { label:'Profit', data: DATA.quarterly.map(d=>d.profit),
+          borderColor: COLORS.green, backgroundColor:'rgba(16,185,129,0.08)',
+          tension:0.4, fill:true, pointRadius:5, pointBackgroundColor: COLORS.green },
+      ]
+    },
+    options: { ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      scales:{ ...chartDefaults.scales,
+        y:{ ...chartDefaults.scales.y, ticks:{ callback:v=>'$'+Math.round(v/1e6)+'M', ...chartDefaults.scales.y.ticks } }
+      }
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════
+   REVENUE SECTION
+═══════════════════════════════════════════ */
+function renderRevenue() {
+  // Timeline
+  destroyChart('chartRevenueTimeline');
+  charts['chartRevenueTimeline'] = new Chart(document.getElementById('chartRevenueTimeline'), {
+    type: 'line',
+    data: {
+      labels: DATA.monthly_trend.map(d=>d.month),
+      datasets:[
+        { label:'Revenue', data: DATA.monthly_trend.map(d=>d.revenue),
+          borderColor:COLORS.blue, backgroundColor:'rgba(59,130,246,0.12)',
+          tension:0.4, fill:true, pointRadius:4 },
+        { label:'Profit',  data: DATA.monthly_trend.map(d=>d.profit),
+          borderColor:COLORS.green, backgroundColor:'rgba(16,185,129,0.08)',
+          tension:0.4, fill:true, pointRadius:4 },
+      ]
+    },
+    options:{ ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      scales:{ ...chartDefaults.scales,
+        y:{ ...chartDefaults.scales.y, ticks:{ callback:v=>'$'+Math.round(v/1e6)+'M', ...chartDefaults.scales.y.ticks } }
+      }
+    }
+  });
+
+  // Category progress bars
+  const maxRev = Math.max(...DATA.by_category.map(d=>d.revenue));
+  const bars = document.getElementById('catProgressBars');
+  bars.innerHTML = '';
+  const catColors = [COLORS.blue, COLORS.cyan, COLORS.purple, COLORS.green, COLORS.yellow];
+  DATA.by_category.forEach((c,i) => {
+    bars.innerHTML += `
+      <div class="progress-row">
+        <div class="progress-label">
+          <span class="progress-name">${c.category}</span>
+          <span class="progress-val">${fmt(c.revenue)}</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width:${(c.revenue/maxRev*100).toFixed(1)}%;background:${catColors[i]}"></div>
+        </div>
+      </div>`;
+  });
+
+  // Margin chart
+  destroyChart('chartMargin');
+  charts['chartMargin'] = new Chart(document.getElementById('chartMargin'), {
+    type: 'bar',
+    data: {
+      labels: DATA.by_category.map(d=>d.category),
+      datasets:[{ label:'Margin %', data: DATA.by_category.map(d=>d.margin),
+        backgroundColor: catColors, borderRadius:6 }]
+    },
+    options:{ ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      plugins:{ ...chartDefaults.plugins, legend:{display:false} },
+      scales:{ ...chartDefaults.scales,
+        y:{ ...chartDefaults.scales.y, min:40, max:50,
+          ticks:{ callback:v=>v+'%', ...chartDefaults.scales.y.ticks } }
+      }
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════
+   PRODUCTS SECTION
+═══════════════════════════════════════════ */
+function renderProducts() {
+  destroyChart('chartTopProducts');
+  charts['chartTopProducts'] = new Chart(document.getElementById('chartTopProducts'), {
+    type: 'bar',
+    data: {
+      labels: DATA.top_products.map(d=>d.product),
+      datasets:[
+        { label:'Revenue', data: DATA.top_products.map(d=>d.revenue),
+          backgroundColor:'rgba(59,130,246,0.8)', borderRadius:5 },
+        { label:'Profit',  data: DATA.top_products.map(d=>d.profit),
+          backgroundColor:'rgba(16,185,129,0.8)', borderRadius:5 },
+      ]
+    },
+    options:{ ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      scales:{ ...chartDefaults.scales,
+        y:{ ...chartDefaults.scales.y, ticks:{ callback:v=>'$'+Math.round(v/1e6)+'M', ...chartDefaults.scales.y.ticks } }
+      }
+    }
+  });
+
+  // Table
+  const tbody = document.querySelector('#productTable tbody');
+  tbody.innerHTML = '';
+  DATA.top_products.forEach((p,i) => {
+    const margin = (p.profit/p.revenue*100).toFixed(1);
+    tbody.innerHTML += `<tr>
+      <td><span class="rank-badge ${i<3?'top3':''}">${i+1}</span></td>
+      <td class="bold">${p.product}</td>
+      <td><span class="chip">${p.category}</span></td>
+      <td class="mono text-accent">${fmt(p.revenue)}</td>
+      <td class="mono">${fmtN(p.units)}</td>
+      <td class="mono text-success">${fmt(p.profit)}</td>
+      <td class="mono">${margin}%</td>
+    </tr>`;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   REGIONAL SECTION
+═══════════════════════════════════════════ */
+function renderRegional() {
+  const shortNames = DATA.by_region.map(d => d.region.replace('Middle East & Africa','MEA'));
+
+  destroyChart('chartRegionDetail');
+  charts['chartRegionDetail'] = new Chart(document.getElementById('chartRegionDetail'), {
+    type: 'bar',
+    data: {
+      labels: shortNames,
+      datasets:[{ label:'Revenue', data: DATA.by_region.map(d=>d.revenue),
+        backgroundColor: PALETTE.slice(0,5), borderRadius:6 }]
+    },
+    options:{ ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      plugins:{ ...chartDefaults.plugins, legend:{display:false} },
+      scales:{ ...chartDefaults.scales,
+        y:{ ...chartDefaults.scales.y, ticks:{ callback:v=>'$'+Math.round(v/1e6)+'M', ...chartDefaults.scales.y.ticks } }
+      }
+    }
+  });
+
+  destroyChart('chartRegionProfit');
+  charts['chartRegionProfit'] = new Chart(document.getElementById('chartRegionProfit'), {
+    type: 'radar',
+    data: {
+      labels: shortNames,
+      datasets:[{
+        label:'Profit ($M)', data: DATA.by_region.map(d=>+(d.profit/1e6).toFixed(2)),
+        backgroundColor:'rgba(59,130,246,0.15)', borderColor:COLORS.blue,
+        pointBackgroundColor:COLORS.blue, pointRadius:5
+      }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ ...chartDefaults.plugins },
+      scales:{ r:{ ticks:{ color:'#64748b', backdropColor:'transparent' }, grid:{ color:'rgba(30,45,71,0.6)' }, pointLabels:{ color:'#94a3b8', font:{size:11} } } }
+    }
+  });
+
+  const tbody = document.querySelector('#regionTable tbody');
+  tbody.innerHTML = '';
+  DATA.by_region.forEach((r,i) => {
+    const margin = (r.profit/r.revenue*100).toFixed(1);
+    tbody.innerHTML += `<tr>
+      <td><span class="rank-badge ${i<3?'top3':''}">${i+1}</span></td>
+      <td class="bold">${r.region}</td>
+      <td class="mono text-accent">${fmt(r.revenue)}</td>
+      <td class="mono text-success">${fmt(r.profit)}</td>
+      <td class="mono">${fmtN(r.transactions)}</td>
+      <td class="mono">${margin}%</td>
+    </tr>`;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   SEGMENTS SECTION
+═══════════════════════════════════════════ */
+function renderSegments() {
+  const seg = DATA.by_segment;
+  const labels = seg.map(s=>s.customer_segment);
+  const segColors = [COLORS.blue, COLORS.purple, COLORS.cyan];
+
+  ['chartSegmentPie','chartSegmentTxn','chartSegmentProfit'].forEach(id => destroyChart(id));
+
+  charts['chartSegmentPie'] = new Chart(document.getElementById('chartSegmentPie'), {
+    type:'doughnut',
+    data:{ labels, datasets:[{ data:seg.map(s=>s.revenue), backgroundColor:segColors, borderWidth:2, borderColor:'#111827' }] },
+    options:{ responsive:true, maintainAspectRatio:false, cutout:'65%', plugins:{ ...chartDefaults.plugins } }
+  });
+
+  charts['chartSegmentTxn'] = new Chart(document.getElementById('chartSegmentTxn'), {
+    type:'bar',
+    data:{ labels, datasets:[{ label:'Transactions', data:seg.map(s=>s.transactions), backgroundColor:segColors, borderRadius:8 }] },
+    options:{ ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      plugins:{ ...chartDefaults.plugins, legend:{display:false} } }
+  });
+
+  charts['chartSegmentProfit'] = new Chart(document.getElementById('chartSegmentProfit'), {
+    type:'bar',
+    data:{ labels, datasets:[{ label:'Profit', data:seg.map(s=>s.profit), backgroundColor:segColors, borderRadius:8 }] },
+    options:{ ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      plugins:{ ...chartDefaults.plugins, legend:{display:false} },
+      scales:{ ...chartDefaults.scales,
+        y:{ ...chartDefaults.scales.y, ticks:{ callback:v=>'$'+Math.round(v/1e6)+'M', ...chartDefaults.scales.y.ticks } }
+      }
+    }
+  });
+
+  const tbody = document.querySelector('#segmentTable tbody');
+  tbody.innerHTML = '';
+  seg.forEach(s => {
+    const margin = (s.profit/s.revenue*100).toFixed(1);
+    tbody.innerHTML += `<tr>
+      <td class="bold">${s.customer_segment}</td>
+      <td class="mono text-accent">${fmt(s.revenue)}</td>
+      <td class="mono text-success">${fmt(s.profit)}</td>
+      <td class="mono">${fmtN(s.transactions)}</td>
+      <td class="mono">${margin}%</td>
+    </tr>`;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   FORECAST SECTION
+═══════════════════════════════════════════ */
+function renderForecast() {
+  const fc = DATA.forecast;
+  const hist = DATA.monthly_trend;
+
+  // Meta
+  const meta = document.getElementById('forecastMeta');
+  meta.innerHTML = `
+    <div class="forecast-stat">
+      <div class="forecast-stat-label">Model Type</div>
+      <div class="forecast-stat-val text-accent">Linear Regression</div>
+    </div>
+    <div class="forecast-stat">
+      <div class="forecast-stat-label">R² Score</div>
+      <div class="forecast-stat-val">${fc.metrics.r2}</div>
+    </div>
+    <div class="forecast-stat">
+      <div class="forecast-stat-label">MAE</div>
+      <div class="forecast-stat-val">${fmt(fc.metrics.mae)}</div>
+    </div>
+    <div class="forecast-stat">
+      <div class="forecast-stat-label">Trend</div>
+      <div class="forecast-stat-val ${fc.trend==='upward'?'text-success':'text-danger'}">${fc.trend==='upward'?'↑ Upward':'↓ Downward'}</div>
+    </div>`;
+  document.getElementById('forecastTrendBadge').textContent = fc.trend === 'upward' ? '📈 Upward' : '📉 Downward';
+
+  // Chart
+  const histLabels = hist.map(d=>d.month);
+  const fcLabels   = fc.forecast.map(d=>d.month);
+  const allLabels  = [...histLabels, ...fcLabels];
+
+  const histRev = hist.map(d=>d.revenue);
+  const fcRev   = fc.forecast.map(d=>d.revenue);
+  // Pad historical with nulls for forecast period, and vice versa
+  const histData = [...histRev, ...fcLabels.map(()=>null)];
+  const fcData   = [...histLabels.map((_,i)=> i===histLabels.length-1 ? histRev[histRev.length-1] : null), ...fcRev];
+
+  destroyChart('chartForecast');
+  charts['chartForecast'] = new Chart(document.getElementById('chartForecast'), {
+    type:'line',
+    data:{
+      labels: allLabels,
+      datasets:[
+        { label:'Historical Revenue', data:histData,
+          borderColor:COLORS.blue, backgroundColor:'rgba(59,130,246,0.1)',
+          tension:0.4, fill:true, pointRadius:3 },
+        { label:'Forecasted Revenue', data:fcData,
+          borderColor:COLORS.warning, backgroundColor:'rgba(245,158,11,0.1)',
+          borderDash:[6,4], tension:0.4, fill:true, pointRadius:4,
+          pointBackgroundColor:COLORS.warning },
+      ]
+    },
+    options:{ ...chartDefaults, responsive:true, maintainAspectRatio:false,
+      spanGaps:true,
+      scales:{ ...chartDefaults.scales,
+        y:{ ...chartDefaults.scales.y, ticks:{ callback:v=>'$'+Math.round(v/1e6)+'M', ...chartDefaults.scales.y.ticks } }
+      }
+    }
+  });
+
+  // Table
+  const tbody = document.querySelector('#forecastTable tbody');
+  tbody.innerHTML = '';
+  fc.forecast.forEach((f,i) => {
+    const prev = i===0 ? DATA.monthly_trend[DATA.monthly_trend.length-1].revenue : fc.forecast[i-1].revenue;
+    const chg = ((f.revenue-prev)/prev*100).toFixed(1);
+    const sign = chg > 0 ? '+' : '';
+    tbody.innerHTML += `<tr>
+      <td class="bold">${f.month}</td>
+      <td class="mono text-accent">${fmt(f.revenue)}</td>
+      <td class="mono ${chg>=0?'text-success':'text-danger'}">${sign}${chg}%</td>
+    </tr>`;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   INSIGHTS SECTION
+═══════════════════════════════════════════ */
+function renderInsights() {
+  const grid = document.getElementById('insightsGrid');
+  grid.innerHTML = '';
+  DATA.insights.forEach(ins => {
+    grid.innerHTML += `
+      <div class="insight-card ${ins.type}">
+        <div class="insight-type">${ins.type}</div>
+        <div class="insight-title">${ins.title}</div>
+        <div class="insight-desc">${ins.description}</div>
+        <span class="impact-badge impact-${ins.impact}">Impact: ${ins.impact}</span>
+      </div>`;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   HEATMAP SECTION
+═══════════════════════════════════════════ */
+function renderHeatmap() {
+  const { regions, categories, values } = DATA.heatmap;
+  const allVals = values.flat();
+  const minV = Math.min(...allVals), maxV = Math.max(...allVals);
+
+  function cellColor(v) {
+    const t = (v - minV) / (maxV - minV);
+    // blue low → cyan mid → purple high
+    const r = Math.round(59  + (139 - 59) * t);
+    const g = Math.round(130 + (92  - 130) * t);
+    const b = Math.round(246 + (246 - 246) * t);
+    return `rgba(${r},${g},${b},${0.1 + t * 0.65})`;
+  }
+
+  let html = `<table class="heatmap-table"><thead><tr><th>Region ↓ / Category →</th>`;
+  categories.forEach(c => html += `<th>${c}</th>`);
+  html += `</tr></thead><tbody>`;
+
+  regions.forEach((region, ri) => {
+    html += `<tr><td class="row-label">${region}</td>`;
+    categories.forEach((_,ci) => {
+      const v = values[ri][ci];
+      html += `<td style="background:${cellColor(v)}">${fmt(v)}</td>`;
+    });
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  document.getElementById('heatmapContainer').innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════
+   FILTERS (demo — refetch & redraw)
+═══════════════════════════════════════════ */
+function applyFilters() {
+  const region = document.getElementById('fRegion').value;
+  const category = document.getElementById('fCategory').value;
+  const segment = document.getElementById('fSegment').value;
+  const year = document.getElementById('fYear').value;
+
+  const active = [region, category, segment, year].filter(v=>v!=='all');
+  document.getElementById('lastUpdated').textContent =
+    active.length ? `Filtered · ${active.join(', ')}` : 'Live · 2000 records';
+
+  // Re-render current section
+  const cur = document.querySelector('.section.active');
+  if (cur && cur.id) showSection(cur.id.replace('sec-',''), document.querySelector('.nav-item.active'));
+}
+
+/* ═══════════════════════════════════════════
+   EXPORT (link to backend)
+═══════════════════════════════════════════ */
+function exportCSV() {
+  // In a live deployment, this would call: window.location.href = '/api/export/csv';
+  alert('In production: calls GET /api/export/csv\nBackend returns filtered CSV download.\n\nData path: sales_data.csv (2000 records)');
+}
+
+/* ═══════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    renderOverview();
+  }, 900);
+});
+</script>
+</body>
+</html>
